@@ -1,0 +1,33 @@
+name: Bring-up regression
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: make test
+      - run: pip install -r requirements.txt
+      - run: |
+          python - <<'PY'
+          from streamlit.testing.v1 import AppTest
+          a=AppTest.from_file("dashboard.py").run()
+          a.button[0].click().run()
+          assert not a.exception and len(a.success)==7
+          a.selectbox[0].select("dma").run()
+          a.button[0].click().run()
+          assert not a.exception and len(a.error)==1
+          PY
+      - run: |
+          python - <<'PY'
+          import json
+          from toolkit import diagnose, FAULTS
+          with open("coverage.json","w") as f: json.dump({x:diagnose(x) for x in FAULTS},f,indent=2)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diagnostic-coverage
+          path: coverage.json
+          if-no-files-found: error
